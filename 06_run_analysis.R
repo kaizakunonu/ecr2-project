@@ -1,7 +1,9 @@
 
 # 06 — Complete DRC sentinel-site analysis
 
-run_analysis <- function(full_rebuild = FALSE) {
+# grufs = TRUE also runs the GRUFS comparison (R/06, R/07). It needs the
+# GRUFS tiles (build_grufs_inputs.R --tiles, then fetch_grufs.py) and GRASS.
+run_analysis <- function(full_rebuild = FALSE, grufs = FALSE) {
 
   previous_options <- options(
     drc.full_rebuild = full_rebuild,
@@ -19,7 +21,8 @@ run_analysis <- function(full_rebuild = FALSE) {
     "R/02_accessibility.R",
     "R/03_assigned_travel_time.R",
     "R/04_walking_routes.R",
-    "R/05_results_summary.R"
+    "R/05_results_summary.R",
+    if (grufs) c("R/06_grufs_travel_time.R", "R/07_grufs_accessibility.R")
   )
 
   stopifnot(all(file.exists(scripts)))
@@ -133,7 +136,18 @@ run_analysis <- function(full_rebuild = FALSE) {
     "Table_spatial_accessibility_summary.csv",
     "Table_spatial_accessibility_comparison.csv",
     "accessibility_model_configuration.csv",
-    "R_session_information.txt"
+    "R_session_information.txt",
+    if (grufs) c(
+      "Table_assigned_travel_times_grufs.csv",
+      "Table_grufs_vs_map_assigned.csv",
+      "grufs_routes.gpkg",
+      "Table_grufs_aggregation_calibration.csv",
+      "Table_grufs_vs_map_spatial.csv",
+      "Figure_grufs_vs_map_assigned.png",
+      "Figure_grufs_vs_map_nearest_sentinel_walking.png",
+      "Figure_grufs_vs_map_nearest_sentinel_motorized.png",
+      "grufs_model_configuration.csv"
+    )
   )
 
   # 300-dpi copies for the poster (ecr_poster.qmd)
@@ -170,4 +184,7 @@ run_analysis <- function(full_rebuild = FALSE) {
   invisible(status)
 }
 
-run_analysis(full_rebuild = FALSE)
+run_analysis(
+  full_rebuild = FALSE,
+  grufs = "--grufs" %in% commandArgs(trailingOnly = TRUE)
+)

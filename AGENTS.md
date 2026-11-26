@@ -62,6 +62,11 @@ Rscript build_walking_inputs.R --chain open_first --out output_open_first
 # Reuses output/unified/Table_assigned_travel_times.csv when present; call
 # run_analysis(full_rebuild = TRUE) to recompute it.
 Rscript 06_run_analysis.R
+# GRUFS comparison (optional; about 21 GB from 4TU at 1-2 MB/s, then GRASS GIS 8)
+Rscript build_grufs_inputs.R --tiles                        # writes data/grufs/tiles_needed.txt
+uv run fetch_grufs.py --tiles data/grufs/tiles_needed.txt   # resumable; rerun after an interruption
+Rscript 06_run_analysis.R --grufs                           # R/00-R/05, then R/06 and R/07
+
 quarto render ecr_final_report.qmd   # reads output/unified/
 quarto render ecr_poster.qmd         # reads output/unified/ and output/poster/; Typst, one 48 x 36 in landscape page
 ```
@@ -92,6 +97,18 @@ The accessibility analysis (`R/00`–`R/05`, run in order by `06_run_analysis.R`
 - `R/02_accessibility.R` downloads the MAP friction surfaces with `malariaAtlas` when missing and caches them, with their transition layers, in `output/`; `R/03` and `R/04` reuse them.
 - Results go to `output/unified/`, and 300-dpi copies of the poster's figures to `output/poster/` (from `R/01`, `R/02` and `R/05`). `ecr_final_report.qmd`, `ecr_progress report.qmd` and `ecr_poster.qmd` read them and compute their numbers from the tables, so re-render them after a pipeline run.
 - The walking and motorised Rmds and numbered scripts that preceded `R/` are kept in `archive/legacy_scripts/` for reference. Nothing runs them.
+
+### GRUFS friction (beside MAP, not replacing it)
+
+`R/06` and `R/07` repeat the analysis on GRUFS V1 (Kosmidou-Bradley et al. 2026, *Scientific Data*; the paper is in `docs/research/`). Foot stands in for MAP walking and Mixed for MAP motorised. They write new files with `grufs` in the name and never touch the MAP outputs.
+
+- **Data.** 4TU.ResearchData serves 5° GeoTIFF tiles inside regional ZIPs of up to 36 GB. `fetch_grufs.py` downloads only the 21 tiles per surface that touch the DRC's 50 km buffer (all in `Central_Africa`), by byte range, into `data/grufs/{ft,mx}/`. It checks each tile's ZIP CRC and manifest MD5 before renaming it into place, so a tile at its final path is complete. 4TU honours `Range` but omits `Accept-Ranges`, and runs at about 1-2 MB/s whatever the number of connections.
+- **Values.** Int32 scaled by 1e7: divide for minutes per metre. Cells are 0.00025° (27.0-27.8 m over the DRC), not the 30 m the paper rounds to. There is no NoData over land: water is 0.1 km/h, not a barrier. GRUFS walks at most 4 km/h (on roads and paths), while MAP 2020 walking reaches 5 km/h on 16% of DRC cells, so part of any GRUFS-MAP gap is that assumption, not resolution.
+- **Engine.** GRASS `r.cost` (8 directions, the same cell-mean cost model as `gdistance`), called from `R/grufs.R` through `R/grufs_rcost.sh` and `R/grufs_rcost_surface.sh`. `r.cost` charges per cell and ignores lat-lon cell shape, so rasters are warped to square metre cells first.
+- **Pairs (`R/06`).** Each distinct DPS-site pair is computed at 25 m in a local transverse Mercator corridor. 25 m is finer than every source cell, so nearest-neighbour warping never drops one and one-pixel roads stay connected. The corridor margin starts at max(25 km, a quarter of the distance) and doubles while the route comes within 1 km of the edge; `corridor_status` records the outcome. Results are cached in `output/grufs/pairs/`.
+- **National surfaces (`R/07`).** 25 m nationally is about 4 billion cells, so GRUFS is aggregated to 250 m (azimuthal equidistant, clipped to the buffer). The aggregation method (`min`, `q1` or `average`) is chosen per surface by how closely 250 m pair times match the 25 m ones (`Table_grufs_aggregation_calibration.csv`). `min` wins for both: `average` and `q1` erase one-pixel roads, which makes motorised times 14-18 times too slow, while `min` runs a median 7-9% faster than 25 m. So the national GRUFS maps lean optimistic, and the pair times are the reference. Surfaces are then regridded onto MAP's grid, so the area comparison uses the same cells, mask and thresholds as `R/05`.
+- **Licence.** GRUFS is CC BY-NC-SA 4.0 (FABDEM-derived), so outputs derived from it carry the same terms. MAP's surfaces are CC BY 4.0.
+- `/tmp` is a 16 GB tmpfs here, so GRASS runs with `TMPDIR` under `output/grufs/work/`.
 
 ## Geocoding pipeline architecture (`geocoding/pipeline/`)
 
